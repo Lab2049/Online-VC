@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice call</title>
+<style>
+:root{--bg:#eef4f3;--fg:#10302e;--box:#fff;--go:#0b7a6e;--stop:#b3362b;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1f1e;--fg:#e4f1ef;--box:#183230}}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,sans-serif}
+main{max-width:380px;margin:auto;padding:24px}
+#code{font-size:44px;font-weight:700;letter-spacing:6px;margin:0 0 24px}
+input,button{box-sizing:border-box;width:100%;font:inherit;padding:14px;margin-bottom:12px;border-radius:10px;border:1px solid var(--go)}
+input{background:var(--box);color:var(--fg)}
+button{background:var(--go);color:#fff;cursor:pointer}
+#end{background:var(--stop);border-color:var(--stop)}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Voice call</h1>
+<p>Your code</p>
+<p id="code">....</p>
+<div id="idle">
+<input id="friend" inputmode="numeric" maxlength="6" placeholder="Friend’s 6-digit code">
+<button id="call">Call</button>
+</div>
+<button id="answer" hidden>Answer</button>
+<div id="live" hidden>
+<button id="mute">Mute</button>
+<button id="end">End call</button>
+</div>
+<p id="status" role="status">Connecting…</p>
+<audio id="audio" autoplay></audio>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const PREFIX = 'voicecall-app-';
+const id = String(Math.floor(100000 + Math.random() * 900000));
+const peer = new Peer(PREFIX + id);
+let call, mic;
+
+const say = t => $('status').textContent = t;
+const show = state => {
+  $('idle').hidden = state !== 'idle';
+  $('answer').hidden = state !== 'ringing';
+  $('live').hidden = state === 'idle';
+};
+const getMic = () => navigator.mediaDevices.getUserMedia({audio: true});
+
+function reset(text) {
+  if (mic) mic.getTracks().forEach(t => t.stop());
+  call = mic = null;
+  $('audio').srcObject = null;
+  $('mute').textContent = 'Mute';
+  show('idle');
+  say(text);
+}
+function watch(c) {
+  c.on('stream', s => { $('audio').srcObject = s; say('In call'); });
+  c.on('close', () => { if (call === c) reset('Call ended'); });
+  c.on('error', () => { if (call === c) reset('Call failed. Try again.'); });
+}
+
+peer.on('open', () => { $('code').textContent = id; say('Ready'); });
+peer.on('error', e => reset(e.type === 'peer-unavailable'
+  ? 'No one is online with that code.'
+  : 'Connection problem. Reload the page.'));
+
+$('call').onclick = async () => {
+  const to = $('friend').value.trim();
+  if (!/^\d{6}$/.test(to) || to === id) return say('Enter your friend’s 6-digit code.');
+  try { mic = await getMic(); } catch { return say('Allow microphone access, then try again.'); }
+  call = peer.call(PREFIX + to, mic);
+  if (!call) return reset('Not connected yet. Reload the page.');
+  watch(call);
+  show('calling');
+  say('Calling…');
+};
+
+peer.on('call', c => {
+  if (call) return c.close();
+  call = c;
+  watch(c);
+  show('ringing');
+  say('Incoming call');
+});
+
+$('answer').onclick = async () => {
+  const c = call;
+  try { mic = await getMic(); } catch { return say('Allow microphone access, then try again.'); }
+  if (call !== c) return reset('Call ended');
+  c.answer(mic);
+  show('calling');
+};
+
+$('mute').onclick = () => {
+  if (!mic) return;
+  const track = mic.getAudioTracks()[0];
+  track.enabled = !track.enabled;
+  $('mute').textContent = track.enabled ? 'Mute' : 'Unmute';
+};
+$('end').onclick = () => { if (call) call.close(); reset('Call ended'); };
+</script>
+</body>
+</html>
