@@ -17,7 +17,8 @@ jobs:
           cp main.dart voicecall/lib/main.dart
           rm -rf voicecall/test
           cd voicecall
-          flutter pub add peerdart flutter_webrtc
+          flutter pub add peerdart flutter_webrtc:any
+          flutter pub add "override:flutter_webrtc:^1.8.0"
           for p in INTERNET RECORD_AUDIO MODIFY_AUDIO_SETTINGS ACCESS_NETWORK_STATE; do
             sed -i "/<manifest/a <uses-permission android:name=\"android.permission.$p\"/>" android/app/src/main/AndroidManifest.xml
           done
